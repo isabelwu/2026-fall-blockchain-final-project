@@ -1,0 +1,6 @@
+{
+  "name": "Clearwater — On-Chain Grant Ledger",
+  "description": "Milestone-based philanthropy escrow and transparent USDC grant tracking on Arbitrum Sepolia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
