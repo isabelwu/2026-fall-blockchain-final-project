@@ -1,9 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-forest-950: #09261C;
+  --color-forest-900: #0F3D2E;
+  --color-forest-800: #16523E;
+  --color-forest-700: #1D6B51;
+  --color-forest-100: #E7F1EC;
+  --color-forest-50: #F2F7F4;
+
+  --color-terracotta-700: #AB4215;
+  --color-terracotta-600: #C8501B;
+  --color-terracotta-500: #E0632B;
+  --color-terracotta-100: #FDF0E9;
 }
 
 @layer base {
@@ -12,8 +24,13 @@
     scroll-behavior: smooth;
   }
 
+  h1, h2, h3 {
+    font-family: var(--font-display);
+  }
+
   h1, h2 {
     text-wrap: balance;
+    letter-spacing: -0.025em;
   }
 }
 

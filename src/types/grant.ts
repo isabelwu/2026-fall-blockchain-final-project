@@ -1,4 +1,4 @@
-export type AccountRole = 'philanthropist' | 'nonprofit' | 'verifier';
+export type AccountRole = 'donor' | 'project_admin' | 'verifier';
 
 export interface DemoAccount {
   role: AccountRole;
@@ -8,6 +8,8 @@ export interface DemoAccount {
   address: string;
   roleSummary: string;
 }
+
+export type GrantFundingStatus = 'unfunded' | 'funded';
 
 export type MilestoneStatus = 'pending' | 'proof_submitted' | 'released';
 
@@ -20,6 +22,7 @@ export interface MilestoneProof {
   submittedAt: string;
   txHash: string;
   blockNumber: number;
+  isPlaceholder: boolean;
 }
 
 export interface Milestone {
@@ -34,18 +37,28 @@ export interface Milestone {
   releasedAt?: string;
   releaseTxHash?: string;
   releaseBlockNumber?: number;
+  releaseIsPlaceholder?: boolean;
+  withdrawn?: boolean;
+  withdrawnAt?: string;
+  withdrawTxHash?: string;
+  withdrawBlockNumber?: number;
+  withdrawnToAddress?: string;
+  withdrawIsPlaceholder?: boolean;
 }
 
 export interface Grant {
   id: string;
   onChainGrantId: number;
+  fundingStatus: GrantFundingStatus;
+  isPlaceholder: boolean;
+  contractAddress?: string;
   title: string;
   summary: string;
   region: string;
   sector: string;
   coverImage?: string;
-  donorName: string;
-  donorAddress: string;
+  donorName?: string;
+  donorAddress?: string;
   nonprofitName: string;
   nonprofitAddress: string;
   verifierName: string;
@@ -53,13 +66,21 @@ export interface Grant {
   tokenAddress: string;
   totalAmountUsdc: number;
   releasedAmountUsdc: number;
-  createdAt: string;
-  creationTxHash: string;
-  creationBlockNumber: number;
+  withdrawnAmountUsdc: number;
+  proposedAt: string;
+  fundedAt?: string;
+  creationTxHash?: string;
+  creationBlockNumber?: number;
   milestones: Milestone[];
 }
 
-export type OnChainEventType = 'GRANT_FUNDED' | 'PROOF_SUBMITTED' | 'TRANCHE_RELEASED';
+export type OnChainEventType =
+  | 'CONTRACT_DEPLOYED'
+  | 'GRANT_PROPOSED'
+  | 'GRANT_FUNDED'
+  | 'PROOF_SUBMITTED'
+  | 'TRANCHE_RELEASED'
+  | 'FUNDS_WITHDRAWN';
 
 export interface OnChainEvent {
   id: string;
@@ -78,6 +99,15 @@ export interface OnChainEvent {
   timestamp: string;
   summary: string;
   executionMode: 'sandbox' | 'live';
+  isPlaceholder: boolean;
+}
+
+export type AppExperienceMode = 'sandbox' | 'live';
+
+export interface RoleWalletDirectory {
+  donor: string | null;
+  project_admin: string | null;
+  verifier: string | null;
 }
 
 export interface WalletConnectionState {
@@ -90,4 +120,13 @@ export interface WalletConnectionState {
   error: string | null;
 }
 
-export type ActiveTab = 'grants' | 'verifications' | 'ledger' | 'contract';
+export type ActiveView =
+  | 'donor_grants'
+  | 'donor_unfunded'
+  | 'donor_ledger'
+  | 'project_workspace'
+  | 'project_withdrawals'
+  | 'verifier_grants'
+  | 'verifier_queue'
+  | 'verifier_ledger'
+  | 'contract_reference';
