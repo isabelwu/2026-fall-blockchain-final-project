@@ -191,25 +191,25 @@ export function ProposeGrantModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="propose-grant-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#09261C]/50 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#041B2E]/50 p-4 overflow-y-auto"
     >
-      <div className="bg-white border border-[#DDE5E1] rounded-xl w-full max-w-2xl my-8 overflow-hidden shadow-xl">
-        <div className="px-6 py-5 border-b border-[#E6ECE9] flex items-start justify-between gap-4">
+      <div className="bg-white border border-[#D6E3EC] rounded-xl w-full max-w-2xl my-8 overflow-hidden shadow-xl">
+        <div className="px-6 py-5 border-b border-[#E3EDF4] flex items-start justify-between gap-4">
           <div>
-            <div className="text-xs font-semibold text-[#C8501B]">
+            <div className="text-xs font-semibold text-[#07825E]">
               {isLiveMode
                 ? 'Live Arbitrum Sepolia Transaction'
                 : 'Demo Sandbox Proposal (Placeholder Data)'}
             </div>
-            <h2 id="propose-grant-title" className="mt-0.5 text-2xl font-bold text-[#0F3D2E]">
+            <h2 id="propose-grant-title" className="mt-0.5 text-2xl font-bold text-[#072B47]">
               Propose Grant Request
             </h2>
-            <p className="mt-1 text-xs text-[#4A6158]">
+            <p className="mt-1 text-xs text-[#476278]">
               {isLiveMode ? (
                 payoutAddress ? (
                   <>
                     Signing as Project Admin wallet{' '}
-                    <span className="font-mono font-semibold text-[#10231C]">
+                    <span className="font-mono font-semibold text-[#0B2239]">
                       {truncateAddress(payoutAddress, 8, 6)}
                     </span>
                     . Only this wallet can submit milestone proofs and withdraw approved USDC.
@@ -226,7 +226,7 @@ export function ProposeGrantModal({
             type="button"
             onClick={onClose}
             aria-label="Close propose grant dialog"
-            className="p-1.5 text-[#4A6158] hover:text-[#0F3D2E] rounded-lg cursor-pointer"
+            className="p-1.5 text-[#476278] hover:text-[#072B47] rounded-lg cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -242,7 +242,7 @@ export function ProposeGrantModal({
           <div className="space-y-4">
             {isLiveMode && (
               <div>
-                <label htmlFor="proposal-org-name" className="block text-xs font-semibold text-[#0F3D2E]">
+                <label htmlFor="proposal-org-name" className="block text-xs font-semibold text-[#072B47]">
                   Project Organization Name
                 </label>
                 <input
@@ -251,13 +251,13 @@ export function ProposeGrantModal({
                   value={orgNameInput}
                   onChange={(e) => setOrgNameInput(e.target.value)}
                   placeholder="e.g., Rift Valley Education Trust"
-                  className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C9D6D0] rounded-lg text-[#10231C] focus:outline-none focus:ring-2 focus:ring-[#0F3D2E]/20 focus:border-[#0F3D2E]"
+                  className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C0D3E0] rounded-lg text-[#0B2239] focus:outline-none focus:ring-2 focus:ring-[#072B47]/20 focus:border-[#072B47]"
                 />
               </div>
             )}
 
             <div>
-              <label htmlFor="proposal-title" className="block text-xs font-semibold text-[#0F3D2E]">
+              <label htmlFor="proposal-title" className="block text-xs font-semibold text-[#072B47]">
                 Project Title
               </label>
               <input
@@ -266,13 +266,13 @@ export function ProposeGrantModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g., Nakuru Solar Borehole & Community Clinic"
-                className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C9D6D0] rounded-lg text-[#10231C] focus:outline-none focus:ring-2 focus:ring-[#0F3D2E]/20 focus:border-[#0F3D2E]"
+                className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C0D3E0] rounded-lg text-[#0B2239] focus:outline-none focus:ring-2 focus:ring-[#072B47]/20 focus:border-[#072B47]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="proposal-region" className="block text-xs font-semibold text-[#0F3D2E]">
+                <label htmlFor="proposal-region" className="block text-xs font-semibold text-[#072B47]">
                   Location / Region
                 </label>
                 <input
@@ -281,19 +281,19 @@ export function ProposeGrantModal({
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
                   placeholder="e.g., Nakuru County, Kenya"
-                  className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C9D6D0] rounded-lg text-[#10231C] focus:outline-none focus:ring-2 focus:ring-[#0F3D2E]/20 focus:border-[#0F3D2E]"
+                  className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C0D3E0] rounded-lg text-[#0B2239] focus:outline-none focus:ring-2 focus:ring-[#072B47]/20 focus:border-[#072B47]"
                 />
               </div>
 
               <div>
-                <label htmlFor="proposal-sector" className="block text-xs font-semibold text-[#0F3D2E]">
+                <label htmlFor="proposal-sector" className="block text-xs font-semibold text-[#072B47]">
                   Sector
                 </label>
                 <select
                   id="proposal-sector"
                   value={sector}
                   onChange={(e) => setSector(e.target.value)}
-                  className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C9D6D0] rounded-lg text-[#10231C] focus:outline-none focus:ring-2 focus:ring-[#0F3D2E]/20 focus:border-[#0F3D2E]"
+                  className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C0D3E0] rounded-lg text-[#0B2239] focus:outline-none focus:ring-2 focus:ring-[#072B47]/20 focus:border-[#072B47]"
                 >
                   <option value="Primary Education">Primary Education</option>
                   <option value="Water & Sanitation">Water & Sanitation</option>
@@ -305,7 +305,7 @@ export function ProposeGrantModal({
             </div>
 
             <div>
-              <label htmlFor="proposal-summary" className="block text-xs font-semibold text-[#0F3D2E]">
+              <label htmlFor="proposal-summary" className="block text-xs font-semibold text-[#072B47]">
                 Project Description & Impact Plan
               </label>
               <textarea
@@ -314,15 +314,15 @@ export function ProposeGrantModal({
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
                 placeholder="Explain the community need, implementation plan, and measurable outcomes."
-                className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C9D6D0] rounded-lg text-[#10231C] focus:outline-none focus:ring-2 focus:ring-[#0F3D2E]/20 focus:border-[#0F3D2E]"
+                className="mt-1.5 w-full px-3.5 py-2 text-sm bg-white border border-[#C0D3E0] rounded-lg text-[#0B2239] focus:outline-none focus:ring-2 focus:ring-[#072B47]/20 focus:border-[#072B47]"
               />
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#E6ECE9] space-y-3">
+          <div className="pt-4 border-t border-[#E3EDF4] space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="proposal-verifier-name" className="block text-xs font-semibold text-[#0F3D2E]">
+                <label htmlFor="proposal-verifier-name" className="block text-xs font-semibold text-[#072B47]">
                   Designated Independent Verifier
                 </label>
                 <input
@@ -330,12 +330,12 @@ export function ProposeGrantModal({
                   type="text"
                   value={verifierName}
                   onChange={(e) => setVerifierName(e.target.value)}
-                  className="mt-1.5 w-full px-3 py-2 text-xs bg-white border border-[#C9D6D0] rounded-lg text-[#10231C]"
+                  className="mt-1.5 w-full px-3 py-2 text-xs bg-white border border-[#C0D3E0] rounded-lg text-[#0B2239]"
                 />
               </div>
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor="proposal-verifier-addr" className="block text-xs font-semibold text-[#0F3D2E]">
+                  <label htmlFor="proposal-verifier-addr" className="block text-xs font-semibold text-[#072B47]">
                     Verifier Wallet Address
                   </label>
                   <div className="flex items-center gap-2">
@@ -343,7 +343,7 @@ export function ProposeGrantModal({
                       <button
                         type="button"
                         onClick={() => setVerifierAddress(connectedWalletAddress)}
-                        className="text-[11px] font-semibold text-[#C8501B] hover:text-[#AB4215] underline underline-offset-2 cursor-pointer"
+                        className="text-[11px] font-semibold text-[#07825E] hover:text-[#056B4D] underline underline-offset-2 cursor-pointer"
                       >
                         Use current wallet
                       </button>
@@ -355,7 +355,7 @@ export function ProposeGrantModal({
                         <button
                           type="button"
                           onClick={() => setVerifierAddress(roleWallets.verifier!)}
-                          className="text-[11px] font-semibold text-[#0F3D2E] hover:text-[#C8501B] underline underline-offset-2 cursor-pointer"
+                          className="text-[11px] font-semibold text-[#072B47] hover:text-[#07825E] underline underline-offset-2 cursor-pointer"
                         >
                           Use saved Verifier
                         </button>
@@ -368,32 +368,32 @@ export function ProposeGrantModal({
                   value={verifierAddress}
                   onChange={(e) => setVerifierAddress(e.target.value)}
                   placeholder="0x... (Arbitrum Sepolia verifier address)"
-                  className="mt-1.5 w-full px-3 py-2 text-xs font-mono bg-[#F5F7F6] border border-[#C9D6D0] rounded-lg text-[#10231C]"
+                  className="mt-1.5 w-full px-3 py-2 text-xs font-mono bg-[#F4F8FA] border border-[#C0D3E0] rounded-lg text-[#0B2239]"
                 />
               </div>
             </div>
             {isLiveMode && (
-              <p className="text-[11px] text-[#4A6158]">
+              <p className="text-[11px] text-[#476278]">
                 Assign whichever MetaMask address you will use in the Verifier role (it can be a third MetaMask account, your Donor account, or your current account). Only that address can execute <span className="font-mono">approveAndRelease()</span> on-chain.
               </p>
             )}
           </div>
 
           {/* Required Milestones Builder */}
-          <div className="pt-4 border-t border-[#E6ECE9] space-y-4">
+          <div className="pt-4 border-t border-[#E3EDF4] space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-[#0F3D2E]">
+                <h3 className="text-sm font-bold text-[#072B47]">
                   Required Milestones & Tranches
                 </h3>
-                <p className="text-xs text-[#4A6158]">
+                <p className="text-xs text-[#476278]">
                   Specify each verifiable milestone and its requested USDC disbursement.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleAddMilestone}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#0F3D2E] bg-white border border-[#C9D6D0] rounded-lg hover:bg-[#F2F7F4] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#072B47] bg-white border border-[#C0D3E0] rounded-lg hover:bg-[#EFF6FA] transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 Add Milestone
@@ -404,10 +404,10 @@ export function ProposeGrantModal({
               {milestones.map((m, idx) => (
                 <div
                   key={m.id}
-                  className="p-4 bg-[#F5F7F6] border border-[#DDE5E1] rounded-lg space-y-3"
+                  className="p-4 bg-[#F4F8FA] border border-[#D6E3EC] rounded-lg space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono font-semibold text-[#0F3D2E]">
+                    <span className="text-xs font-mono font-semibold text-[#072B47]">
                       Milestone {String(idx + 1).padStart(2, '0')}
                     </span>
                     {milestones.length > 1 && (
@@ -415,7 +415,7 @@ export function ProposeGrantModal({
                         type="button"
                         onClick={() => handleRemoveMilestone(m.id)}
                         aria-label={`Remove milestone ${idx + 1}`}
-                        className="text-[#4A6158] hover:text-red-700 cursor-pointer"
+                        className="text-[#476278] hover:text-red-700 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -430,7 +430,7 @@ export function ProposeGrantModal({
                         onChange={(e) => handleUpdateMilestone(m.id, 'title', e.target.value)}
                         placeholder="Milestone deliverable (e.g., Solar borehole operational)"
                         aria-label={`Milestone ${idx + 1} title`}
-                        className="w-full px-3 py-2 text-xs bg-white border border-[#C9D6D0] rounded-lg text-[#10231C]"
+                        className="w-full px-3 py-2 text-xs bg-white border border-[#C0D3E0] rounded-lg text-[#0B2239]"
                       />
                     </div>
                     <div className="relative">
@@ -441,9 +441,9 @@ export function ProposeGrantModal({
                         value={m.amount}
                         onChange={(e) => handleUpdateMilestone(m.id, 'amount', e.target.value)}
                         aria-label={`Milestone ${idx + 1} amount in USDC`}
-                        className="w-full pl-3 pr-14 py-2 text-xs font-mono tabular-nums bg-white border border-[#C9D6D0] rounded-lg text-[#10231C]"
+                        className="w-full pl-3 pr-14 py-2 text-xs font-mono tabular-nums bg-white border border-[#C0D3E0] rounded-lg text-[#0B2239]"
                       />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono text-[#4A6158]">
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono text-[#476278]">
                         USDC
                       </span>
                     </div>
@@ -455,17 +455,17 @@ export function ProposeGrantModal({
                     onChange={(e) => handleUpdateMilestone(m.id, 'criteria', e.target.value)}
                     placeholder="Evidence & verification criteria to unlock this tranche"
                     aria-label={`Milestone ${idx + 1} criteria`}
-                    className="w-full px-3 py-2 text-xs bg-white border border-[#C9D6D0] rounded-lg text-[#4A6158]"
+                    className="w-full px-3 py-2 text-xs bg-white border border-[#C0D3E0] rounded-lg text-[#476278]"
                   />
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#E6ECE9] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="pt-4 border-t border-[#E3EDF4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="text-xs text-[#4A6158]">Total Funding Requested</div>
-              <div className="text-lg font-bold font-mono tabular-nums text-[#0F3D2E]">
+              <div className="text-xs text-[#476278]">Total Funding Requested</div>
+              <div className="text-lg font-bold font-mono tabular-nums text-[#072B47]">
                 {formatUsdc(totalAmount)}
               </div>
             </div>
@@ -475,14 +475,14 @@ export function ProposeGrantModal({
                 type="button"
                 onClick={onClose}
                 disabled={submitting}
-                className="px-4 py-2 text-xs font-semibold text-[#0F3D2E] bg-white border border-[#C9D6D0] rounded-lg hover:bg-[#F2F7F4] transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-[#072B47] bg-white border border-[#C0D3E0] rounded-lg hover:bg-[#EFF6FA] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting || totalAmount <= 0}
-                className="px-5 py-2 text-xs font-semibold text-white bg-[#C8501B] hover:bg-[#AB4215] rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-5 py-2 text-xs font-semibold text-white bg-[#07825E] hover:bg-[#056B4D] rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {submitting
                   ? isLiveMode

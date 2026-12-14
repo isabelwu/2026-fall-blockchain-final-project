@@ -5,17 +5,16 @@
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-forest-950: #09261C;
-  --color-forest-900: #0F3D2E;
-  --color-forest-800: #16523E;
-  --color-forest-700: #1D6B51;
-  --color-forest-100: #E7F1EC;
-  --color-forest-50: #F2F7F4;
-
-  --color-terracotta-700: #AB4215;
-  --color-terracotta-600: #C8501B;
-  --color-terracotta-500: #E0632B;
-  --color-terracotta-100: #FDF0E9;
+  --color-trail-navy-950: #041B2E;
+  --color-trail-navy-900: #072B47;
+  --color-trail-teal-800: #065F73;
+  --color-trail-teal-700: #08788E;
+  --color-trail-emerald-700: #056B4D;
+  --color-trail-emerald-600: #07825E;
+  --color-trail-emerald-500: #089E72;
+  --color-trail-emerald-100: #E8F7F2;
+  --color-trail-sky-400: #7CD3F7;
+  --color-trail-sky-100: #EBF7FC;
 }
 
 @layer base {

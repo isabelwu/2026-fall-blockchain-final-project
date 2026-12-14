@@ -52,12 +52,12 @@ interface IERC20 {
 }
 
 /**
- * @title ClearwaterGrantEscrow
+ * @title ImpacTrailGrantEscrow
  * @notice Milestone-based philanthropic grant escrow on Arbitrum Sepolia.
  *         Deploy with official Arbitrum Sepolia USDC:
  *         0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d (6 decimals)
  */
-contract ClearwaterGrantEscrow {
+contract ImpacTrailGrantEscrow {
     enum MilestoneStatus {
         Pending,
         ProofSubmitted,

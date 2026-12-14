@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   RefreshCw,
+  Trash2,
   Wallet,
   X,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ import {
 import {
   connectArbitrumWallet,
   deployEscrowContractOnArbitrumSepolia,
+  disconnectArbitrumWallet,
   executeLiveApproveAndRelease,
   executeLiveFundGrant,
   executeLiveProposeGrant,
@@ -69,6 +71,7 @@ interface PersistedState {
   isEscrowVerifiedLive: boolean;
   lastDeployTxHash: string | null;
   roleWallets: RoleWalletDirectory;
+  walletDisconnected: boolean;
 
   executionMode: AppExperienceMode;
 }
@@ -145,6 +148,7 @@ function loadPersistedState(): PersistedState {
           project_admin: parsed.roleWallets?.project_admin ?? null,
           verifier: parsed.roleWallets?.verifier ?? null,
         },
+        walletDisconnected: Boolean(parsed.walletDisconnected),
         executionMode: parsed.executionMode === 'live' ? 'live' : 'sandbox',
       };
     }
@@ -197,6 +201,7 @@ function loadPersistedState(): PersistedState {
           project_admin: null,
           verifier: null,
         },
+        walletDisconnected: false,
         executionMode:
           legacy.executionMode === 'live' || (legacy.isEscrowVerifiedLive && migratedEscrow)
             ? 'live'
@@ -222,6 +227,7 @@ function loadPersistedState(): PersistedState {
       project_admin: null,
       verifier: null,
     },
+    walletDisconnected: false,
     executionMode: 'sandbox',
   };
 }
@@ -246,6 +252,9 @@ export default function App() {
     initial.lastDeployTxHash,
   );
   const [roleWallets, setRoleWallets] = useState<RoleWalletDirectory>(initial.roleWallets);
+  const [walletDisconnected, setWalletDisconnected] = useState<boolean>(
+    initial.walletDisconnected,
+  );
 
   const [executionMode, setExecutionMode] = useState<AppExperienceMode>(initial.executionMode);
   const [latestLiveBlock, setLatestLiveBlock] = useState<number | null>(null);
@@ -270,6 +279,9 @@ export default function App() {
   const [busyGrantId, setBusyGrantId] = useState<string | null>(null);
   const [deployingContract, setDeployingContract] = useState(false);
   const [syncingGrants, setSyncingGrants] = useState(false);
+  const [wipingLiveTestnet, setWipingLiveTestnet] = useState(false);
+  const [confirmBarWipeOpen, setConfirmBarWipeOpen] = useState(false);
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const [toast, setToast] = useState<ToastNotice | null>(null);
 
   const [wallet, setWallet] = useState<WalletConnectionState>({
@@ -298,6 +310,7 @@ export default function App() {
         isEscrowVerifiedLive,
         lastDeployTxHash,
         roleWallets,
+        walletDisconnected,
         executionMode,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -315,6 +328,7 @@ export default function App() {
     isEscrowVerifiedLive,
     lastDeployTxHash,
     roleWallets,
+    walletDisconnected,
     executionMode,
   ]);
 
@@ -412,15 +426,18 @@ export default function App() {
       }
     });
 
-    readConnectedWalletState(false).then((state) => {
-      if (active && state.connected) {
-        setWallet(state);
-      }
-    });
+    if (!walletDisconnected) {
+      readConnectedWalletState(false).then((state) => {
+        if (active && state.connected) {
+          setWallet(state);
+        }
+      });
+    }
 
     const eth = getInjectedEthereum();
     if (eth?.on && eth?.removeListener) {
       const handleRefresh = () => {
+        if (walletDisconnected) return;
         readConnectedWalletState(false).then((state) => {
           if (active) setWallet(state);
         });
@@ -437,7 +454,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [walletDisconnected]);
 
   // Verify persisted escrow contract address & auto-sync live grants when verified
   useEffect(() => {
@@ -482,24 +499,31 @@ export default function App() {
 
   const handleConnectWallet = async () => {
     const result = await connectArbitrumWallet();
-    setWallet(result);
     if (result.connected && result.address) {
+      setWalletDisconnected(false);
+      setWallet(result);
       showToast({
         title: result.isArbitrumSepolia
           ? 'MetaMask connected on Arbitrum Sepolia'
           : 'MetaMask connected',
         detail: `${truncateAddress(result.address, 6, 4)} · ${result.usdcBalance ?? '0.00'} USDC`,
       });
-    } else if (result.error) {
-      showToast({
-        title: 'Wallet Notice',
-        detail: result.error,
-      });
+    } else {
+      setWallet(result);
+      if (result.error) {
+        showToast({
+          title: 'Wallet Notice',
+          detail: result.error,
+        });
+      }
     }
   };
 
   const handleSwitchWalletAccount = async () => {
     const result = await switchArbitrumWalletAccount();
+    if (result.connected && result.address) {
+      setWalletDisconnected(false);
+    }
     setWallet(result);
     if (result.connected && result.address && !result.error) {
       showToast({
@@ -511,6 +535,52 @@ export default function App() {
         title: 'Account Switch Notice',
         detail: result.error,
       });
+    }
+  };
+
+  const handleWipeLiveTestnet = async () => {
+    setWipingLiveTestnet(true);
+    try {
+      await disconnectArbitrumWallet();
+      try {
+        localStorage.removeItem(LEGACY_V3_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      setWalletDisconnected(true);
+      setWallet({
+        connected: false,
+        address: null,
+        chainId: null,
+        ethBalance: null,
+        usdcBalance: null,
+        isArbitrumSepolia: false,
+        error: null,
+      });
+      setLiveGrants([]);
+      setLiveEvents([]);
+      setEscrowAddress('');
+      setQuickContractInput('');
+      setIsEscrowVerifiedLive(false);
+      setLastDeployTxHash(null);
+      setRoleWallets({
+        donor: null,
+        project_admin: null,
+        verifier: null,
+      });
+      setSelectedGrantId('');
+      setExecutionMode('live');
+      setConfirmBarWipeOpen(false);
+
+      showToast({
+        title: 'Live Testnet wiped',
+        detail:
+          'Wallets disconnected and contract unlinked. Reconnect MetaMask and deploy a fresh escrow contract to start clean.',
+        actionLabel: 'Deploy New Contract',
+        onAction: () => setActiveView('contract_reference'),
+      });
+    } finally {
+      setWipingLiveTestnet(false);
     }
   };
 
@@ -588,13 +658,13 @@ export default function App() {
         type: 'CONTRACT_DEPLOYED',
         grantId: 'contract-deployment',
         onChainGrantId: 0,
-        grantTitle: `ClearwaterGrantEscrow (${truncateAddress(deployed.contractAddress)})`,
+        grantTitle: `ImpacTrailGrantEscrow (${truncateAddress(deployed.contractAddress)})`,
         actorName: 'Contract Deployer',
         actorAddress: deployed.deployerAddress,
         txHash: deployed.txHash,
         blockNumber: deployed.blockNumber,
         timestamp: new Date().toISOString(),
-        summary: `Deployed ClearwaterGrantEscrow pointing to official Arbitrum Sepolia USDC.`,
+        summary: `Deployed ImpacTrailGrantEscrow pointing to official Arbitrum Sepolia USDC.`,
         executionMode: 'live',
         isPlaceholder: false,
       };
@@ -634,7 +704,7 @@ export default function App() {
 
       if (isLiveMode) {
         if (!isEscrowVerifiedLive || !escrowAddress) {
-          throw new Error('Link or deploy your ClearwaterGrantEscrow contract first.');
+          throw new Error('Link or deploy your ImpacTrailGrantEscrow contract first.');
         }
         const receipt = await executeLiveFundGrant({
           contractAddress: grant.contractAddress || escrowAddress,
@@ -751,7 +821,7 @@ export default function App() {
     if (isLiveMode) {
       if (!wallet.connected || !isEscrowVerifiedLive || !escrowAddress) {
         throw new Error(
-          'Connect your Project Admin MetaMask wallet and link a verified ClearwaterGrantEscrow contract on Arbitrum Sepolia first.',
+          'Connect your Project Admin MetaMask wallet and link a verified ImpacTrailGrantEscrow contract on Arbitrum Sepolia first.',
         );
       }
 
@@ -1391,16 +1461,16 @@ export default function App() {
       : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F7F6] text-[#10231C]">
+    <div className="min-h-screen flex flex-col bg-[#F4F8FA] text-[#0B2239]">
       {/* Top Environment & Role Bar — sits cleanly ABOVE the application header */}
-      <div className="bg-[#09261C] text-[#D7E6DF] border-b border-white/10">
+      <div className="bg-[#041B2E] text-[#D4E5F2] border-b border-white/10">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {/* Experience Mode Switch: Completely Separate Demo Sandbox vs Blank Live Testnet */}
             <div
               role="tablist"
               aria-label="Workspace environment"
-              className="inline-flex items-center p-0.5 bg-[#061A13] border border-white/15 rounded-lg"
+              className="inline-flex items-center p-0.5 bg-[#031322] border border-white/15 rounded-lg"
             >
               <button
                 type="button"
@@ -1409,8 +1479,8 @@ export default function App() {
                 onClick={() => handleExperienceModeChange('sandbox')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   !isLiveMode
-                    ? 'bg-white text-[#0F3D2E]'
-                    : 'text-[#9ABBAE] hover:text-white'
+                    ? 'bg-white text-[#072B47]'
+                    : 'text-[#94B4CA] hover:text-white'
                 }`}
               >
                 Demo Sandbox
@@ -1422,8 +1492,8 @@ export default function App() {
                 onClick={() => handleExperienceModeChange('live')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isLiveMode
-                    ? 'bg-[#C8501B] text-white'
-                    : 'text-[#9ABBAE] hover:text-white'
+                    ? 'bg-[#07825E] text-white'
+                    : 'text-[#94B4CA] hover:text-white'
                 }`}
               >
                 Live Testnet
@@ -1434,7 +1504,7 @@ export default function App() {
             <div className="flex items-center gap-2">
               <label
                 htmlFor="account-role-select"
-                className="text-[#9ABBAE] font-medium whitespace-nowrap"
+                className="text-[#94B4CA] font-medium whitespace-nowrap"
               >
                 {isLiveMode ? 'Active View' : 'Demo Account'}
               </label>
@@ -1443,7 +1513,7 @@ export default function App() {
                   id="account-role-select"
                   value={activeRole}
                   onChange={(e) => handleRoleChange(e.target.value as AccountRole)}
-                  className="appearance-none bg-[#123A2C] hover:bg-[#194A39] text-white font-semibold text-xs pl-3 pr-8 py-1.5 rounded-lg border border-white/15 focus:outline-none focus:ring-2 focus:ring-[#F4B08E]/50 transition-colors cursor-pointer"
+                  className="appearance-none bg-[#0A2D4A] hover:bg-[#103D61] text-white font-semibold text-xs pl-3 pr-8 py-1.5 rounded-lg border border-white/15 focus:outline-none focus:ring-2 focus:ring-[#7CD3F7]/50 transition-colors cursor-pointer"
                 >
                   {isLiveMode ? (
                     <>
@@ -1472,7 +1542,7 @@ export default function App() {
                   )}
                 </select>
                 <ChevronDown
-                  className="w-3.5 h-3.5 text-[#9ABBAE] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                  className="w-3.5 h-3.5 text-[#94B4CA] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
                   aria-hidden="true"
                 />
               </div>
@@ -1480,23 +1550,23 @@ export default function App() {
 
             {/* Mode-Specific Summary Context */}
             {!isLiveMode && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[#9ABBAE]">
-                <span className="font-mono text-[#D7E6DF]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[#94B4CA]">
+                <span className="font-mono text-[#D4E5F2]">
                   {truncateAddress(demoAccount.address)}
                 </span>
                 <span aria-hidden="true">·</span>
                 {activeRole === 'donor' && (
-                  <span className="font-mono tabular-nums text-[#9BE2C0]">
+                  <span className="font-mono tabular-nums text-[#5EEAD4]">
                     Placeholder USDC: {formatUsdc(donorDemoUsdc)}
                   </span>
                 )}
                 {activeRole === 'project_admin' && (
-                  <span className="font-mono tabular-nums text-[#9BE2C0]">
+                  <span className="font-mono tabular-nums text-[#5EEAD4]">
                     Withdrawable: {formatUsdc(projectAvailableToWithdraw)}
                   </span>
                 )}
                 {activeRole === 'verifier' && (
-                  <span className="font-mono tabular-nums text-[#F7C5A8]">
+                  <span className="font-mono tabular-nums text-[#7CD3F7]">
                     {verifierPendingCount}{' '}
                     {verifierPendingCount === 1
                       ? 'proof awaiting review'
@@ -1519,7 +1589,7 @@ export default function App() {
                     <span className="text-white/25" aria-hidden="true">
                       ·
                     </span>
-                    <span className="font-mono tabular-nums text-[#9BE2C0]">
+                    <span className="font-mono tabular-nums text-[#5EEAD4]">
                       {wallet.usdcBalance ?? '0.00'} USDC
                     </span>
                     <span className="text-white/25" aria-hidden="true">
@@ -1528,7 +1598,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleSwitchWalletAccount}
-                      className="inline-flex items-center gap-1 font-semibold text-[#F7C5A8] hover:text-white underline underline-offset-4 cursor-pointer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#7CD3F7] hover:text-white underline underline-offset-4 cursor-pointer"
                     >
                       <ArrowRightLeft className="w-3 h-3" aria-hidden="true" />
                       Switch Account
@@ -1538,7 +1608,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleConnectWallet}
-                    className="inline-flex items-center gap-1 font-semibold text-[#F7C5A8] hover:text-white underline underline-offset-4 cursor-pointer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#7CD3F7] hover:text-white underline underline-offset-4 cursor-pointer"
                   >
                     <Wallet className="w-3 h-3" aria-hidden="true" />
                     Connect MetaMask
@@ -1554,7 +1624,7 @@ export default function App() {
                     href={arbiscanAddressUrl(escrowAddress)}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-mono text-[#D7E6DF] hover:text-white inline-flex items-center gap-0.5"
+                    className="font-mono text-[#D4E5F2] hover:text-white inline-flex items-center gap-0.5"
                   >
                     Contract {truncateAddress(escrowAddress, 6, 4)}
                     <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
@@ -1563,7 +1633,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveView('contract_reference')}
-                    className="font-semibold text-white hover:text-[#F7C5A8] underline underline-offset-4 cursor-pointer"
+                    className="font-semibold text-white hover:text-[#7CD3F7] underline underline-offset-4 cursor-pointer"
                   >
                     Link Deployed Contract
                   </button>
@@ -1571,7 +1641,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <span className="text-[#F7C5A8] font-medium">
+                <span className="text-[#7CD3F7] font-medium">
                   Placeholder Demo Data · Not on Arbitrum Sepolia
                 </span>
                 <span className="text-white/25" aria-hidden="true">
@@ -1580,7 +1650,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleExperienceModeChange('live')}
-                  className="font-semibold text-white hover:text-[#F7C5A8] underline underline-offset-4 cursor-pointer"
+                  className="font-semibold text-white hover:text-[#7CD3F7] underline underline-offset-4 cursor-pointer"
                 >
                   Open Blank Live Testnet
                 </button>
@@ -1591,33 +1661,29 @@ export default function App() {
       </div>
 
       {/* Narmi-Aligned Top Bar — Strict 3-Zone Contract */}
-      <header className="bg-white border-b border-[#DDE5E1] sticky top-0 z-30">
+      <header className="bg-white border-b border-[#D6E3EC] sticky top-0 z-30">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-8">
-          {/* Zone 1: Geometric Narmi-style Brand Wordmark */}
+          {/* Zone 1: ImpacTrail Brand Logo */}
           <button
             type="button"
             onClick={() => setActiveView(getDefaultViewForRole(activeRole))}
-            className="inline-flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-[#0F3D2E] whitespace-nowrap shrink-0 cursor-pointer"
+            aria-label="ImpacTrail home"
+            className="inline-flex items-center whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#072B47]/30 rounded-md"
           >
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0"
-            >
-              <rect width="24" height="24" rx="6" fill="#0F3D2E" />
-              <path
-                d="M7 15.5L11.5 11L14.5 14L17.5 8.5"
-                stroke="#F7C5A8"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+            {logoLoadFailed ? (
+              <span className="text-xl font-extrabold tracking-tight">
+                <span className="text-[#072B47]">Impac</span>
+                <span className="text-[#089E72]">Trail</span>
+              </span>
+            ) : (
+              <img
+                src="/assets/aistudio/WhatsApp_Image_2026-12-09_at_15.01.37_8af36d79.jpeg"
+                alt="ImpacTrail"
+                referrerPolicy="no-referrer"
+                onError={() => setLogoLoadFailed(true)}
+                className="h-10 sm:h-11 w-auto object-contain mix-blend-multiply select-none"
               />
-              <circle cx="17.5" cy="8.5" r="1.8" fill="#C8501B" />
-            </svg>
-            Clearwater
+            )}
           </button>
 
           {/* Zone 2: Role-scoped single-line text navigation links */}
@@ -1632,8 +1698,8 @@ export default function App() {
                 onClick={() => setActiveView(item.id)}
                 className={`py-6 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeView === item.id
-                    ? 'border-[#0F3D2E] text-[#0F3D2E]'
-                    : 'border-transparent text-[#526960] hover:text-[#0F3D2E]'
+                    ? 'border-[#089E72] text-[#072B47]'
+                    : 'border-transparent text-[#4B667D] hover:text-[#072B47]'
                 }`}
               >
                 {item.label}
@@ -1649,8 +1715,8 @@ export default function App() {
                 onClick={wallet.connected ? handleSwitchWalletAccount : handleConnectWallet}
                 className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   wallet.connected
-                    ? 'text-[#0F3D2E] bg-[#EEF5F2] hover:bg-[#E1EDE8] border border-[#C6DAD1]'
-                    : 'text-white bg-[#C8501B] hover:bg-[#AB4215]'
+                    ? 'text-[#072B47] bg-[#E8F2F8] hover:bg-[#D9E9F2] border border-[#BDD2E0]'
+                    : 'text-white bg-[#07825E] hover:bg-[#056B4D]'
                 }`}
               >
                 {wallet.connected ? (
@@ -1668,7 +1734,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsProposeGrantOpen(true)}
-                className="px-4 py-2.5 text-xs font-semibold text-white bg-[#C8501B] hover:bg-[#AB4215] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2.5 text-xs font-semibold text-white bg-[#07825E] hover:bg-[#056B4D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Propose Grant
               </button>
@@ -1678,7 +1744,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveView('verifier_queue')}
-                className="px-4 py-2.5 text-xs font-semibold text-white bg-[#C8501B] hover:bg-[#AB4215] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2.5 text-xs font-semibold text-white bg-[#07825E] hover:bg-[#056B4D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Review Queue ({verifierPendingCount})
               </button>
@@ -1690,7 +1756,7 @@ export default function App() {
       {/* Mobile Role-Scoped Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden bg-white border-b border-[#DDE5E1] px-4 flex items-center gap-5 overflow-x-auto"
+        className="md:hidden bg-white border-b border-[#D6E3EC] px-4 flex items-center gap-5 overflow-x-auto"
       >
         {navItems.map((item) => (
           <button
@@ -1699,8 +1765,8 @@ export default function App() {
             onClick={() => setActiveView(item.id)}
             className={`py-3 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
               activeView === item.id
-                ? 'border-[#0F3D2E] text-[#0F3D2E]'
-                : 'border-transparent text-[#526960]'
+                ? 'border-[#089E72] text-[#072B47]'
+                : 'border-transparent text-[#4B667D]'
             }`}
           >
             {item.label}
@@ -1712,13 +1778,13 @@ export default function App() {
       {isLiveMode && activeView !== 'contract_reference' && (
         <div className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
           {!isEscrowVerifiedLive ? (
-            <div className="bg-white border border-[#DDE5E1] rounded-xl px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="bg-white border border-[#D6E3EC] rounded-xl px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1">
-                <div className="text-xs font-bold text-[#0F3D2E]">
+                <div className="text-xs font-bold text-[#072B47]">
                   Live Arbitrum Sepolia Testnet · Link Your Deployed Contract
                 </div>
-                <p className="text-xs text-[#4A6158]">
-                  Paste the <span className="font-mono">ClearwaterGrantEscrow</span> contract address you deployed on Arbitrum Sepolia, or open Smart Contract Setup to deploy a new one.
+                <p className="text-xs text-[#476278]">
+                  Paste the <span className="font-mono">ImpacTrailGrantEscrow</span> contract address you deployed on Arbitrum Sepolia, or open Smart Contract Setup to deploy a new one.
                 </p>
               </div>
               <form
@@ -1734,104 +1800,114 @@ export default function App() {
                   onChange={(e) => setQuickContractInput(e.target.value)}
                   placeholder="0x... deployed escrow contract"
                   aria-label="Deployed Arbitrum Sepolia escrow contract address"
-                  className="px-3 py-2 text-xs font-mono bg-[#F5F7F6] border border-[#C9D6D0] rounded-lg text-[#10231C] w-64 sm:w-80 focus:outline-none focus:ring-2 focus:ring-[#0F3D2E]/20 focus:border-[#0F3D2E]"
+                  className="px-3 py-2 text-xs font-mono bg-[#F4F8FA] border border-[#C0D3E0] rounded-lg text-[#0B2239] w-64 sm:w-80 focus:outline-none focus:ring-2 focus:ring-[#072B47]/20 focus:border-[#072B47]"
                 />
                 <button
                   type="submit"
                   disabled={verifyingQuickContract}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#C8501B] hover:bg-[#AB4215] rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#07825E] hover:bg-[#056B4D] rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {verifyingQuickContract ? 'Verifying...' : 'Verify & Link'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveView('contract_reference')}
-                  className="px-3.5 py-2 text-xs font-semibold text-[#0F3D2E] bg-white border border-[#C9D6D0] hover:bg-[#F2F7F4] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-semibold text-[#072B47] bg-white border border-[#C0D3E0] hover:bg-[#EFF6FA] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Deploy New
                 </button>
               </form>
             </div>
           ) : !wallet.connected ? (
-            <div className="bg-white border border-[#DDE5E1] rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
-              <div className="text-xs text-[#3E554C]">
-                <strong className="font-bold text-[#0F3D2E]">
+            <div className="bg-white border border-[#D6E3EC] rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+              <div className="text-xs text-[#375268]">
+                <strong className="font-bold text-[#072B47]">
                   Live Arbitrum Sepolia Workspace
                 </strong>
-                <span className="mx-2 text-[#C8D4CE]" aria-hidden="true">
+                <span className="mx-2 text-[#C2D3DF]" aria-hidden="true">
                   ·
                 </span>
                 Connect MetaMask to sign real transactions as{' '}
-                <strong className="font-semibold text-[#10231C]">
+                <strong className="font-semibold text-[#0B2239]">
                   {getRoleDisplayLabel(activeRole)}
                 </strong>
                 . You can connect different MetaMask accounts for Donor, Project Admin, and Verifier.
               </div>
-              <button
-                type="button"
-                onClick={handleConnectWallet}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#C8501B] hover:bg-[#AB4215] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
-                Connect MetaMask
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleConnectWallet}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#07825E] hover:bg-[#056B4D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+                  Connect MetaMask
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBarWipeOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#991B1B] hover:bg-red-50 bg-white border border-red-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Wipe Testnet
+                </button>
+              </div>
             </div>
           ) : !wallet.isArbitrumSepolia ? (
-            <div className="bg-white border border-[#E7C2B1] rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
-              <div className="text-xs text-[#9A3412]">
+            <div className="bg-white border border-[#F0D5B8] rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+              <div className="text-xs text-[#B45309]">
                 <strong className="font-bold">Wrong Network:</strong> MetaMask is connected to Chain ID{' '}
                 <span className="font-mono">{wallet.chainId}</span>. Switch to Arbitrum Sepolia (421614) to transact.
               </div>
               <button
                 type="button"
                 onClick={handleSwitchNetwork}
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#C8501B] hover:bg-[#AB4215] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#07825E] hover:bg-[#056B4D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Switch to Arbitrum Sepolia
               </button>
             </div>
           ) : (
-            <div className="bg-white border border-[#DDE5E1] rounded-xl px-5 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[#4A6158]">
-                <span className="font-bold text-[#0F3D2E]">Live Testnet Wallets</span>
-                <span className="text-[#C8D4CE]" aria-hidden="true">
+            <div className="bg-white border border-[#D6E3EC] rounded-xl px-5 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[#476278]">
+                <span className="font-bold text-[#072B47]">Live Testnet Wallets</span>
+                <span className="text-[#C2D3DF]" aria-hidden="true">
                   ·
                 </span>
                 <span>
                   Active MetaMask:{' '}
-                  <strong className="font-mono text-[#10231C]">
+                  <strong className="font-mono text-[#0B2239]">
                     {truncateAddress(wallet.address!, 6, 4)}
                   </strong>{' '}
-                  <span className="font-mono tabular-nums text-[#16523E]">
+                  <span className="font-mono tabular-nums text-[#065F73]">
                     ({wallet.usdcBalance ?? '0.00'} USDC · {wallet.ethBalance ?? '0.0000'} ETH)
                   </span>
                 </span>
-                <span className="text-[#C8D4CE]" aria-hidden="true">
+                <span className="text-[#C2D3DF]" aria-hidden="true">
                   ·
                 </span>
                 <span>
                   Donor:{' '}
-                  <span className="font-mono text-[#10231C]">
+                  <span className="font-mono text-[#0B2239]">
                     {roleWallets.donor ? truncateAddress(roleWallets.donor) : 'Unassigned'}
                   </span>
                 </span>
-                <span className="text-[#C8D4CE]" aria-hidden="true">
+                <span className="text-[#C2D3DF]" aria-hidden="true">
                   ·
                 </span>
                 <span>
                   Project Admin:{' '}
-                  <span className="font-mono text-[#10231C]">
+                  <span className="font-mono text-[#0B2239]">
                     {roleWallets.project_admin
                       ? truncateAddress(roleWallets.project_admin)
                       : 'Unassigned'}
                   </span>
                 </span>
-                <span className="text-[#C8D4CE]" aria-hidden="true">
+                <span className="text-[#C2D3DF]" aria-hidden="true">
                   ·
                 </span>
                 <span>
                   Verifier:{' '}
-                  <span className="font-mono text-[#10231C]">
+                  <span className="font-mono text-[#0B2239]">
                     {roleWallets.verifier ? truncateAddress(roleWallets.verifier) : 'Unassigned'}
                   </span>
                 </span>
@@ -1839,7 +1915,7 @@ export default function App() {
 
               <div className="flex flex-wrap items-center gap-3 shrink-0">
                 {(isRoleWalletMismatch || matchedOtherRole) && (
-                  <span className="font-semibold text-[#9A3412]">
+                  <span className="font-semibold text-[#B45309]">
                     {isRoleWalletMismatch
                       ? `Saved ${getRoleDisplayLabel(activeRole)} is ${truncateAddress(savedWalletForActiveRole!)}`
                       : `Current wallet is saved as ${getRoleDisplayLabel(matchedOtherRole!)}`}
@@ -1849,7 +1925,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => handleAssignCurrentWalletToRole(activeRole)}
-                    className="font-semibold text-[#0F3D2E] hover:text-[#C8501B] underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                    className="font-semibold text-[#072B47] hover:text-[#07825E] underline underline-offset-4 whitespace-nowrap cursor-pointer"
                   >
                     Use as {getRoleDisplayLabel(activeRole)}
                   </button>
@@ -1857,7 +1933,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleSwitchWalletAccount}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F3D2E] bg-[#EEF5F2] border border-[#C6DAD1] hover:bg-[#E1EDE8] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#072B47] bg-[#E8F2F8] border border-[#BDD2E0] hover:bg-[#D9E9F2] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   Switch MetaMask Account
@@ -1867,13 +1943,47 @@ export default function App() {
                   onClick={() => syncFromArbitrumSepolia(escrowAddress, true)}
                   disabled={syncingGrants}
                   aria-label="Sync on-chain contract state"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#4A6158] hover:text-[#0F3D2E] bg-white border border-[#DDE5E1] rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#476278] hover:text-[#072B47] bg-white border border-[#D6E3EC] rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${syncingGrants ? 'animate-spin' : ''}`}
                     aria-hidden="true"
                   />
                   Sync
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBarWipeOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#991B1B] hover:bg-red-50 bg-white border border-red-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Wipe Testnet
+                </button>
+              </div>
+            </div>
+          )}
+
+          {confirmBarWipeOpen && (
+            <div className="mt-3 bg-red-50 border border-red-200 rounded-xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="text-red-900">
+                <strong className="font-bold">Wipe Live Testnet?</strong> This disconnects MetaMask wallets, clears saved role addresses, and unlinks your contract so you must reconnect wallets and redeploy a fresh escrow contract.
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleWipeLiveTestnet}
+                  disabled={wipingLiveTestnet}
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {wipingLiveTestnet ? 'Wiping...' : 'Confirm Wipe'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBarWipeOpen(false)}
+                  disabled={wipingLiveTestnet}
+                  className="px-3.5 py-1.5 text-xs font-semibold text-[#072B47] bg-white border border-[#C0D3E0] hover:bg-[#EFF6FA] rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
                 </button>
               </div>
             </div>
@@ -1884,28 +1994,28 @@ export default function App() {
       {/* Inline Transaction Confirmation Notice */}
       {toast && (
         <div className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-          <div className="bg-white border border-[#0F3D2E]/25 rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-white border border-[#072B47]/25 rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <CheckCircle2
-                className="w-4 h-4 text-[#16523E] shrink-0 mt-0.5"
+                className="w-4 h-4 text-[#065F73] shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <div className="text-xs leading-relaxed">
-                <span className="font-bold text-[#0F3D2E]">{toast.title}</span>
-                <span className="text-[#C8D4CE] mx-2" aria-hidden="true">
+                <span className="font-bold text-[#072B47]">{toast.title}</span>
+                <span className="text-[#C2D3DF] mx-2" aria-hidden="true">
                   ·
                 </span>
-                <span className="text-[#3E554C]">{toast.detail}</span>
+                <span className="text-[#375268]">{toast.detail}</span>
                 {toast.txHash && toast.isLiveTx && (
                   <>
-                    <span className="text-[#C8D4CE] mx-2" aria-hidden="true">
+                    <span className="text-[#C2D3DF] mx-2" aria-hidden="true">
                       ·
                     </span>
                     <a
                       href={arbiscanTxUrl(toast.txHash)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-0.5 font-mono font-semibold text-[#C8501B] hover:text-[#AB4215] underline underline-offset-2"
+                      className="inline-flex items-center gap-0.5 font-mono font-semibold text-[#07825E] hover:text-[#056B4D] underline underline-offset-2"
                     >
                       Verify on Arbiscan {truncateAddress(toast.txHash, 6, 4)}
                       <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
@@ -1914,7 +2024,7 @@ export default function App() {
                 )}
                 {toast.actionLabel && toast.onAction && (
                   <>
-                    <span className="text-[#C8D4CE] mx-2" aria-hidden="true">
+                    <span className="text-[#C2D3DF] mx-2" aria-hidden="true">
                       ·
                     </span>
                     <button
@@ -1923,7 +2033,7 @@ export default function App() {
                         toast.onAction?.();
                         setToast(null);
                       }}
-                      className="font-semibold text-[#C8501B] hover:text-[#AB4215] underline underline-offset-2 cursor-pointer"
+                      className="font-semibold text-[#07825E] hover:text-[#056B4D] underline underline-offset-2 cursor-pointer"
                     >
                       {toast.actionLabel}
                     </button>
@@ -1935,7 +2045,7 @@ export default function App() {
               type="button"
               onClick={() => setToast(null)}
               aria-label="Dismiss notification"
-              className="text-[#5A7066] hover:text-[#0F3D2E] cursor-pointer"
+              className="text-[#567188] hover:text-[#072B47] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -2131,6 +2241,7 @@ export default function App() {
             }}
             onDeployNewContract={handleDeployNewContract}
             onSyncLiveGrants={() => syncFromArbitrumSepolia(escrowAddress, true)}
+            onWipeLiveTestnet={handleWipeLiveTestnet}
             wallet={wallet}
             onConnectWallet={handleConnectWallet}
             onSwitchWallet={handleSwitchWalletAccount}
@@ -2138,29 +2249,30 @@ export default function App() {
             onBack={() => setActiveView(getDefaultViewForRole(activeRole))}
             deployingContract={deployingContract}
             syncingGrants={syncingGrants}
+            wipingLiveTestnet={wipingLiveTestnet}
           />
         )}
       </main>
 
       {/* Quiet Narmi-Aligned Footer — Smart Contract Reference lives here */}
-      <footer className="border-t border-[#DDE5E1] bg-white mt-12">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#4A6158]">
+      <footer className="border-t border-[#D6E3EC] bg-white mt-12">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#476278]">
           <div>
-            Clearwater Philanthropy Ledger · Arbitrum Sepolia Testnet (Chain ID 421614)
+            ImpacTrail Philanthropy Ledger · Arbitrum Sepolia Testnet (Chain ID 421614)
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <a
               href={`https://sepolia.arbiscan.io/token/${ARBITRUM_SEPOLIA.usdcAddress}`}
               target="_blank"
               rel="noreferrer"
-              className="hover:text-[#0F3D2E] transition-colors"
+              className="hover:text-[#072B47] transition-colors"
             >
               Official Testnet USDC
             </a>
             <button
               type="button"
               onClick={() => setActiveView('contract_reference')}
-              className="font-semibold text-[#0F3D2E] hover:text-[#C8501B] transition-colors cursor-pointer"
+              className="font-semibold text-[#072B47] hover:text-[#07825E] transition-colors cursor-pointer"
             >
               Smart Contract Reference & Live Deploy
             </button>

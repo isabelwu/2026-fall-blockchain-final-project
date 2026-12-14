@@ -94,14 +94,25 @@ export async function switchToArbitrumSepolia(): Promise<boolean> {
   if (!eth) return false;
 
   try {
+    const currentChainId = (await eth.request({ method: 'eth_chainId' })) as string | undefined;
+    if (currentChainId?.toLowerCase() === ARBITRUM_SEPOLIA.chainIdHex.toLowerCase()) {
+      return true;
+    }
+  } catch {
+    // Fall through to explicit chain switch
+  }
+
+  try {
     await eth.request({
       method: 'wallet_switchEthereumChain',
       params: [{ chainId: ARBITRUM_SEPOLIA.chainIdHex }],
     });
     return true;
   } catch (err: unknown) {
-    const code = (err as { code?: number })?.code;
-    if (code === 4902) {
+    const e = err as { code?: number; data?: { originalError?: { code?: number } } };
+    const code = e?.code;
+    const nestedCode = e?.data?.originalError?.code;
+    if (code === 4902 || nestedCode === 4902) {
       await eth.request({
         method: 'wallet_addEthereumChain',
         params: [
@@ -267,15 +278,164 @@ export async function switchArbitrumWalletAccount(): Promise<WalletConnectionSta
   }
 }
 
+/**
+ * Revokes MetaMask's eth_accounts permission (EIP-2255) so the user must
+ * explicitly reconnect their wallets after wiping the Live Testnet workspace.
+ */
+export async function disconnectArbitrumWallet(): Promise<void> {
+  const eth = getInjectedEthereum();
+  if (!eth) return;
+
+  try {
+    await eth.request({
+      method: 'wallet_revokePermissions',
+      params: [{ eth_accounts: {} }],
+    });
+  } catch {
+    // Some wallets do not support wallet_revokePermissions; app-level disconnect flag still enforces reconnect
+  }
+}
+
+function createArbitrumRpc(): JsonRpcProvider {
+  return new JsonRpcProvider(ARBITRUM_SEPOLIA.rpcUrl, ARBITRUM_SEPOLIA.chainId, {
+    staticNetwork: true,
+  });
+}
+
+function extractNestedErrorText(err: unknown): string {
+  if (typeof err !== 'object' || err === null) return '';
+  const e = err as {
+    reason?: string;
+    shortMessage?: string;
+    message?: string;
+    data?: { message?: string } | string;
+    error?: { message?: string; data?: { message?: string } };
+    info?: { error?: { message?: string; data?: { message?: string } | string } };
+  };
+
+  const candidates = [
+    e.reason,
+    typeof e.info?.error?.data === 'object' ? e.info.error.data?.message : undefined,
+    e.info?.error?.message,
+    e.error?.data?.message,
+    e.error?.message,
+    typeof e.data === 'object' ? e.data?.message : undefined,
+    e.shortMessage,
+    e.message,
+  ];
+
+  for (const c of candidates) {
+    if (c && typeof c === 'string' && !/^missing revert data$/i.test(c.trim())) {
+      return c;
+    }
+  }
+  return e.shortMessage || e.message || '';
+}
+
 function formatWeb3Error(err: unknown): string {
   if (typeof err === 'object' && err !== null) {
-    const e = err as { shortMessage?: string; reason?: string; message?: string; code?: string };
+    const e = err as { code?: string };
     if (e.code === 'ACTION_REJECTED') return 'Transaction rejected in MetaMask.';
-    if (e.reason) return e.reason;
-    if (e.shortMessage) return e.shortMessage;
-    if (e.message) return e.message;
+    const raw = extractNestedErrorText(err);
+    if (/not found on network|timeout|timed out/i.test(raw)) {
+      return 'Transaction was dropped or timed out before inclusion on Arbitrum Sepolia. In MetaMask, go to Settings → Advanced → Clear activity tab data (resets stuck nonces), verify your account has Arbitrum Sepolia ETH, and try again.';
+    }
+    if (/insufficient funds/i.test(raw)) {
+      return 'Insufficient Arbitrum Sepolia ETH for gas fees on the active MetaMask account.';
+    }
+    if (/missing revert data/i.test(raw)) {
+      return 'Arbitrum Sepolia rejected the transaction during simulation (no revert reason returned by MetaMask). Verify that the active wallet has Arbitrum Sepolia ETH for gas, matches the on-chain role address, and that the linked contract matches the current ImpacTrailGrantEscrow version.';
+    }
+    if (raw) {
+      return raw.replace(/^execution reverted:\s*/i, '');
+    }
   }
   return 'Transaction failed on Arbitrum Sepolia.';
+}
+
+async function ensureWalletHasGasEth(
+  rpc: JsonRpcProvider,
+  provider: BrowserProvider,
+  address: string,
+): Promise<void> {
+  const balance = await rpc.getBalance(address).catch(() => provider.getBalance(address));
+  if (balance === 0n) {
+    throw new Error(
+      `Wallet ${address.slice(0, 6)}…${address.slice(-4)} has 0 ETH on Arbitrum Sepolia. Get free testnet ETH from a faucet to pay gas fees.`,
+    );
+  }
+}
+
+async function estimateBufferedGas(
+  rpc: JsonRpcProvider,
+  txReq: { from: string; to: string; data: string },
+  fallbackGasLimit: bigint,
+): Promise<bigint> {
+  try {
+    const estimated = await rpc.estimateGas(txReq);
+    const buffered = (estimated * 135n) / 100n;
+    return buffered > 120_000n ? buffered : 120_000n;
+  } catch (err: unknown) {
+    const msg = extractNestedErrorText(err);
+    // If the RPC reports an explicit contract revert, surface it right away instead of sending a doomed tx
+    if (/execution reverted|only |not funded|not submitted|not pending|already funded|no withdrawable|invalid milestone|zero /i.test(msg)) {
+      throw err;
+    }
+    return fallbackGasLimit;
+  }
+}
+
+async function waitForArbitrumReceipt(
+  tx: { hash: string; wait: (confirms?: number) => Promise<{ hash?: string; blockNumber: number; logs?: readonly unknown[] } | null> },
+  rpc: JsonRpcProvider,
+): Promise<{ hash: string; blockNumber: number; logs: readonly unknown[] }> {
+  const receipt = await Promise.race([
+    tx.wait(1),
+    rpc.waitForTransaction(tx.hash, 1, 90_000),
+  ]);
+  if (receipt) {
+    return {
+      hash: (receipt.hash as string) || tx.hash,
+      blockNumber: Number(receipt.blockNumber ?? 0),
+      logs: receipt.logs ?? [],
+    };
+  }
+  const direct = await rpc.getTransactionReceipt(tx.hash).catch(() => null);
+  if (direct) {
+    return {
+      hash: direct.hash,
+      blockNumber: Number(direct.blockNumber ?? 0),
+      logs: direct.logs ?? [],
+    };
+  }
+  throw new Error('Transaction not found on network after timeout.');
+}
+
+async function getArbitrumFeeOverrides(): Promise<{
+  maxFeePerGas: bigint;
+  maxPriorityFeePerGas: bigint;
+}> {
+  const minMaxFee = 150_000_000n; // 0.15 gwei floor (~7.5x typical Arbitrum Sepolia base fee)
+  const minPriorityFee = 10_000_000n; // 0.01 gwei tip
+  try {
+    const rpc = createArbitrumRpc();
+    const [block, feeData] = await Promise.all([rpc.getBlock('latest'), rpc.getFeeData()]);
+    const baseFee = block?.baseFeePerGas ?? feeData.gasPrice ?? 20_000_000n;
+    const priorityFee =
+      feeData.maxPriorityFeePerGas && feeData.maxPriorityFeePerGas > minPriorityFee
+        ? feeData.maxPriorityFeePerGas
+        : minPriorityFee;
+    const bufferedMaxFee = baseFee * 3n + priorityFee;
+    return {
+      maxFeePerGas: bufferedMaxFee > minMaxFee ? bufferedMaxFee : minMaxFee,
+      maxPriorityFeePerGas: priorityFee,
+    };
+  } catch {
+    return {
+      maxFeePerGas: minMaxFee,
+      maxPriorityFeePerGas: minPriorityFee,
+    };
+  }
 }
 
 /**
@@ -297,19 +457,56 @@ export async function deployEscrowContractOnArbitrumSepolia(): Promise<{
     const signer = await provider.getSigner();
     const deployerAddress = await signer.getAddress();
 
+    const rpc = new JsonRpcProvider(ARBITRUM_SEPOLIA.rpcUrl, ARBITRUM_SEPOLIA.chainId, {
+      staticNetwork: true,
+    });
+
+    const ethBalance = await rpc.getBalance(deployerAddress).catch(() => provider.getBalance(deployerAddress));
+    if (ethBalance === 0n) {
+      throw new Error(
+        `Wallet ${deployerAddress.slice(0, 6)}…${deployerAddress.slice(-4)} has 0 ETH on Arbitrum Sepolia. Get free testnet ETH from a faucet to pay deployment gas.`,
+      );
+    }
+
     const factory = new ContractFactory(GRANT_ESCROW_ABI, GRANT_ESCROW_BYTECODE, signer);
-    const contract = await factory.deploy(ARBITRUM_SEPOLIA.usdcAddress);
+    const deployTxReq = await factory.getDeployTransaction(ARBITRUM_SEPOLIA.usdcAddress);
+
+    let gasLimit = 2_500_000n;
+    try {
+      const estimated = await rpc.estimateGas({
+        from: deployerAddress,
+        data: deployTxReq.data,
+      });
+      gasLimit = (estimated * 130n) / 100n; // +30% buffer for Arbitrum L1+L2 dynamic gas
+    } catch {
+      // Keep safe fallback gasLimit
+    }
+
+    const feeOverrides = await getArbitrumFeeOverrides();
+    const contract = await factory.deploy(ARBITRUM_SEPOLIA.usdcAddress, {
+      gasLimit,
+      ...feeOverrides,
+    });
     const deployTx = contract.deploymentTransaction();
     if (!deployTx) {
       throw new Error('Deployment transaction was not broadcast.');
     }
-    const receipt = await deployTx.wait();
-    const contractAddress = await contract.getAddress();
+
+    const receipt = await Promise.race([
+      deployTx.wait(1),
+      rpc.waitForTransaction(deployTx.hash, 1, 90_000),
+    ]);
+    if (!receipt) {
+      throw new Error('Transaction not found on network after timeout.');
+    }
+
+    const contractAddress =
+      ('contractAddress' in receipt && receipt.contractAddress) || (await contract.getAddress());
 
     return {
       contractAddress,
       txHash: deployTx.hash,
-      blockNumber: Number(receipt?.blockNumber ?? 0),
+      blockNumber: Number(receipt.blockNumber ?? 0),
       deployerAddress,
     };
   } catch (err: unknown) {
@@ -426,7 +623,7 @@ export async function fetchLiveContractSnapshot(
       title: parsedMeta.t || `On-Chain Grant #${i}`,
       summary:
         parsedMeta.d ||
-        'Live milestone grant stored directly on ClearwaterGrantEscrow on Arbitrum Sepolia.',
+        'Live milestone grant stored directly on ImpacTrailGrantEscrow on Arbitrum Sepolia.',
       region: parsedMeta.r || 'Arbitrum Sepolia Testnet',
       sector: parsedMeta.s || 'On-Chain Grant',
       donorName: g.funded ? 'Arbitrum Sepolia Donor' : undefined,
@@ -548,7 +745,7 @@ export async function fetchLiveContractSnapshot(
             executionMode: 'live',
             isPlaceholder: false,
           });
-        } else if (evName === 'MilestoneApprovedAndReleased') {
+        } else if (evName === 'TrancheReleased') {
           const mIdx = Number(log.args.milestoneIndex);
           const amt = Number(formatUnits(log.args.amount, ARBITRUM_SEPOLIA.usdcDecimals));
           const m = targetGrant.milestones[mIdx];
@@ -567,7 +764,7 @@ export async function fetchLiveContractSnapshot(
             milestoneTitle: m?.title,
             amountUsdc: amt,
             actorName: targetGrant.verifierName,
-            actorAddress: targetGrant.verifierAddress,
+            actorAddress: String(log.args.verifier ?? targetGrant.verifierAddress),
             recipientAddress: targetGrant.nonprofitAddress,
             txHash,
             blockNumber,
@@ -578,7 +775,7 @@ export async function fetchLiveContractSnapshot(
           });
         } else if (evName === 'FundsWithdrawn') {
           const amt = Number(formatUnits(log.args.amount, ARBITRUM_SEPOLIA.usdcDecimals));
-          const recipient = String(log.args.projectAdmin);
+          const recipient = String(log.args.recipient ?? log.args.projectAdmin);
           for (const m of targetGrant.milestones) {
             if (m.status === 'released' && m.withdrawn && !m.withdrawTxHash) {
               m.withdrawTxHash = txHash;
@@ -640,24 +837,40 @@ export async function executeLiveProposeGrant(params: {
     const provider = new BrowserProvider(eth);
     const signer = await provider.getSigner();
     const signerAddress = await signer.getAddress();
+    const rpc = createArbitrumRpc();
+    await ensureWalletHasGasEth(rpc, provider, signerAddress);
 
     const scaledAmounts = params.milestoneAmountsUsdc.map((amt) =>
       parseUnits(amt.toFixed(2), ARBITRUM_SEPOLIA.usdcDecimals),
     );
 
     const escrow = new Contract(params.contractAddress, GRANT_ESCROW_ABI, signer);
+    const encoded = escrow.interface.encodeFunctionData('proposeGrant', [
+      params.verifierAddress,
+      params.metadataUri,
+      params.milestoneTitles,
+      scaledAmounts,
+    ]);
+    const gasLimit = await estimateBufferedGas(
+      rpc,
+      { from: signerAddress, to: params.contractAddress, data: encoded },
+      900_000n,
+    );
+    const feeOverrides = await getArbitrumFeeOverrides();
+
     const tx = await escrow.proposeGrant(
       params.verifierAddress,
       params.metadataUri,
       params.milestoneTitles,
       scaledAmounts,
+      { gasLimit, ...feeOverrides },
     );
-    const receipt = await tx.wait();
+    const receipt = await waitForArbitrumReceipt(tx, rpc);
 
     let onChainGrantId = 0;
     for (const log of receipt.logs ?? []) {
       try {
-        const parsed = escrow.interface.parseLog(log);
+        const parsed = escrow.interface.parseLog(log as { topics: string[]; data: string });
         if (parsed && parsed.name === 'GrantProposed') {
           onChainGrantId = Number(parsed.args.grantId);
           break;
@@ -667,12 +880,13 @@ export async function executeLiveProposeGrant(params: {
       }
     }
     if (onChainGrantId === 0) {
-      onChainGrantId = Number(await escrow.grantCount());
+      const escrowRead = new Contract(params.contractAddress, GRANT_ESCROW_ABI, rpc);
+      onChainGrantId = Number(await escrowRead.grantCount());
     }
 
     return {
-      txHash: receipt.hash as string,
-      blockNumber: Number(receipt.blockNumber),
+      txHash: receipt.hash,
+      blockNumber: receipt.blockNumber,
       onChainGrantId,
       signerAddress,
     };
@@ -700,14 +914,17 @@ export async function executeLiveFundGrant(params: {
     const provider = new BrowserProvider(eth);
     const signer = await provider.getSigner();
     const signerAddress = await signer.getAddress();
+    const rpc = createArbitrumRpc();
+    await ensureWalletHasGasEth(rpc, provider, signerAddress);
 
     const scaledTotal = parseUnits(
       params.totalAmountUsdc.toFixed(2),
       ARBITRUM_SEPOLIA.usdcDecimals,
     );
 
+    const usdcRead = new Contract(ARBITRUM_SEPOLIA.usdcAddress, ERC20_USDC_ABI, rpc);
     const usdc = new Contract(ARBITRUM_SEPOLIA.usdcAddress, ERC20_USDC_ABI, signer);
-    const balance = (await usdc.balanceOf(signerAddress)) as bigint;
+    const balance = (await usdcRead.balanceOf(signerAddress)) as bigint;
     if (balance < scaledTotal) {
       const have = formatUnits(balance, ARBITRUM_SEPOLIA.usdcDecimals);
       throw new Error(
@@ -715,23 +932,45 @@ export async function executeLiveFundGrant(params: {
       );
     }
 
+    const feeOverrides = await getArbitrumFeeOverrides();
     let approvalTxHash: string | undefined;
-    const currentAllowance = (await usdc.allowance(signerAddress, params.contractAddress)) as bigint;
+    const currentAllowance = (await usdcRead.allowance(signerAddress, params.contractAddress)) as bigint;
     if (currentAllowance < scaledTotal) {
       params.onStatus?.('Step 1/2: Confirm USDC spending approval in MetaMask...');
-      const approveTx = await usdc.approve(params.contractAddress, scaledTotal);
-      const approveReceipt = await approveTx.wait();
-      approvalTxHash = approveReceipt.hash as string;
+      const approveData = usdc.interface.encodeFunctionData('approve', [
+        params.contractAddress,
+        scaledTotal,
+      ]);
+      const approveGas = await estimateBufferedGas(
+        rpc,
+        { from: signerAddress, to: ARBITRUM_SEPOLIA.usdcAddress, data: approveData },
+        150_000n,
+      );
+      const approveTx = await usdc.approve(params.contractAddress, scaledTotal, {
+        gasLimit: approveGas,
+        ...feeOverrides,
+      });
+      const approveReceipt = await waitForArbitrumReceipt(approveTx, rpc);
+      approvalTxHash = approveReceipt.hash;
     }
 
     params.onStatus?.('Step 2/2: Confirm grant escrow deposit in MetaMask...');
     const escrow = new Contract(params.contractAddress, GRANT_ESCROW_ABI, signer);
-    const tx = await escrow.fundGrant(params.onChainGrantId);
-    const receipt = await tx.wait();
+    const fundData = escrow.interface.encodeFunctionData('fundGrant', [params.onChainGrantId]);
+    const fundGas = await estimateBufferedGas(
+      rpc,
+      { from: signerAddress, to: params.contractAddress, data: fundData },
+      350_000n,
+    );
+    const tx = await escrow.fundGrant(params.onChainGrantId, {
+      gasLimit: fundGas,
+      ...feeOverrides,
+    });
+    const receipt = await waitForArbitrumReceipt(tx, rpc);
 
     return {
-      txHash: receipt.hash as string,
-      blockNumber: Number(receipt.blockNumber),
+      txHash: receipt.hash,
+      blockNumber: receipt.blockNumber,
       approvalTxHash,
       signerAddress,
     };
@@ -756,6 +995,8 @@ export async function executeLiveSubmitProof(params: {
     const provider = new BrowserProvider(eth);
     const signer = await provider.getSigner();
     const signerAddress = await signer.getAddress();
+    const rpc = createArbitrumRpc();
+    await ensureWalletHasGasEth(rpc, provider, signerAddress);
 
     if (
       params.expectedProjectAdmin &&
@@ -766,17 +1007,47 @@ export async function executeLiveSubmitProof(params: {
       );
     }
 
+    const escrowRead = new Contract(params.contractAddress, GRANT_ESCROW_ABI, rpc);
+    const onChainGrant = await escrowRead.grants(params.onChainGrantId);
+    if (!onChainGrant.funded) {
+      throw new Error(`Grant #${params.onChainGrantId} is not funded on-chain yet.`);
+    }
+    if (String(onChainGrant.projectAdmin).toLowerCase() !== signerAddress.toLowerCase()) {
+      throw new Error(
+        `On-chain Project Admin for Grant #${params.onChainGrantId} is ${String(onChainGrant.projectAdmin).slice(0, 6)}…${String(onChainGrant.projectAdmin).slice(-4)}, which does not match your active wallet.`,
+      );
+    }
+    const onChainMilestone = await escrowRead.milestones(params.onChainGrantId, params.milestoneIndex);
+    if (Number(onChainMilestone.status) !== 0) {
+      throw new Error(
+        `Milestone ${params.milestoneIndex + 1} already has proof submitted or released on-chain. Click Sync On-Chain Grants to refresh.`,
+      );
+    }
+
     const escrow = new Contract(params.contractAddress, GRANT_ESCROW_ABI, signer);
+    const encoded = escrow.interface.encodeFunctionData('submitProof', [
+      params.onChainGrantId,
+      params.milestoneIndex,
+      params.proofUri,
+      params.summary,
+    ]);
+    const gasLimit = await estimateBufferedGas(
+      rpc,
+      { from: signerAddress, to: params.contractAddress, data: encoded },
+      400_000n,
+    );
+    const feeOverrides = await getArbitrumFeeOverrides();
     const tx = await escrow.submitProof(
       params.onChainGrantId,
       params.milestoneIndex,
       params.proofUri,
       params.summary,
+      { gasLimit, ...feeOverrides },
     );
-    const receipt = await tx.wait();
+    const receipt = await waitForArbitrumReceipt(tx, rpc);
     return {
-      txHash: receipt.hash as string,
-      blockNumber: Number(receipt.blockNumber),
+      txHash: receipt.hash,
+      blockNumber: receipt.blockNumber,
       signerAddress,
     };
   } catch (err: unknown) {
@@ -798,6 +1069,8 @@ export async function executeLiveApproveAndRelease(params: {
     const provider = new BrowserProvider(eth);
     const signer = await provider.getSigner();
     const signerAddress = await signer.getAddress();
+    const rpc = createArbitrumRpc();
+    await ensureWalletHasGasEth(rpc, provider, signerAddress);
 
     if (
       params.expectedVerifier &&
@@ -808,12 +1081,60 @@ export async function executeLiveApproveAndRelease(params: {
       );
     }
 
+    // Pre-flight directly against Arbitrum Sepolia RPC so we get exact contract state & revert reasons
+    const escrowRead = new Contract(params.contractAddress, GRANT_ESCROW_ABI, rpc);
+    const onChainGrant = await escrowRead.grants(params.onChainGrantId);
+    if (String(onChainGrant.projectAdmin) === ZeroAddress) {
+      throw new Error(
+        `Grant #${params.onChainGrantId} does not exist on contract ${params.contractAddress.slice(0, 6)}…${params.contractAddress.slice(-4)}.`,
+      );
+    }
+    if (!onChainGrant.funded) {
+      throw new Error(`Grant #${params.onChainGrantId} is not funded on-chain yet.`);
+    }
+    if (String(onChainGrant.verifier).toLowerCase() !== signerAddress.toLowerCase()) {
+      throw new Error(
+        `On-chain Verifier for Grant #${params.onChainGrantId} is ${String(onChainGrant.verifier).slice(0, 6)}…${String(onChainGrant.verifier).slice(-4)}, but MetaMask is connected to ${signerAddress.slice(0, 6)}…${signerAddress.slice(-4)}.`,
+      );
+    }
+    if (params.milestoneIndex >= Number(onChainGrant.milestoneCount)) {
+      throw new Error(
+        `Milestone index ${params.milestoneIndex} is out of range for Grant #${params.onChainGrantId}.`,
+      );
+    }
+    const onChainMilestone = await escrowRead.milestones(params.onChainGrantId, params.milestoneIndex);
+    const mStatus = Number(onChainMilestone.status);
+    if (mStatus === 0) {
+      throw new Error(
+        `Milestone ${params.milestoneIndex + 1} proof is not recorded on-chain yet (status is still Pending). Wait a few seconds and click Sync On-Chain Grants.`,
+      );
+    }
+    if (mStatus === 2) {
+      throw new Error(
+        `Milestone ${params.milestoneIndex + 1} is already approved and released on-chain. Click Sync On-Chain Grants to refresh.`,
+      );
+    }
+
     const escrow = new Contract(params.contractAddress, GRANT_ESCROW_ABI, signer);
-    const tx = await escrow.approveAndRelease(params.onChainGrantId, params.milestoneIndex);
-    const receipt = await tx.wait();
+    const encoded = escrow.interface.encodeFunctionData('approveAndRelease', [
+      params.onChainGrantId,
+      params.milestoneIndex,
+    ]);
+    // Pre-estimate gas on direct Arbitrum Sepolia RPC so MetaMask skips flaky eth_estimateGas
+    const gasLimit = await estimateBufferedGas(
+      rpc,
+      { from: signerAddress, to: params.contractAddress, data: encoded },
+      300_000n,
+    );
+    const feeOverrides = await getArbitrumFeeOverrides();
+    const tx = await escrow.approveAndRelease(params.onChainGrantId, params.milestoneIndex, {
+      gasLimit,
+      ...feeOverrides,
+    });
+    const receipt = await waitForArbitrumReceipt(tx, rpc);
     return {
-      txHash: receipt.hash as string,
-      blockNumber: Number(receipt.blockNumber),
+      txHash: receipt.hash,
+      blockNumber: receipt.blockNumber,
       signerAddress,
     };
   } catch (err: unknown) {
@@ -834,6 +1155,8 @@ export async function executeLiveWithdrawFunds(params: {
     const provider = new BrowserProvider(eth);
     const signer = await provider.getSigner();
     const signerAddress = await signer.getAddress();
+    const rpc = createArbitrumRpc();
+    await ensureWalletHasGasEth(rpc, provider, signerAddress);
 
     if (
       params.expectedProjectAdmin &&
@@ -844,12 +1167,36 @@ export async function executeLiveWithdrawFunds(params: {
       );
     }
 
+    const escrowRead = new Contract(params.contractAddress, GRANT_ESCROW_ABI, rpc);
+    const onChainGrant = await escrowRead.grants(params.onChainGrantId);
+    if (String(onChainGrant.projectAdmin).toLowerCase() !== signerAddress.toLowerCase()) {
+      throw new Error(
+        `On-chain Project Admin for Grant #${params.onChainGrantId} is ${String(onChainGrant.projectAdmin).slice(0, 6)}…${String(onChainGrant.projectAdmin).slice(-4)}, which does not match your active wallet.`,
+      );
+    }
+    const available = BigInt(onChainGrant.releasedAmount) - BigInt(onChainGrant.withdrawnAmount);
+    if (available <= 0n) {
+      throw new Error(
+        `No withdrawable USDC is unlocked on-chain for Grant #${params.onChainGrantId} yet. Click Sync On-Chain Grants to refresh.`,
+      );
+    }
+
     const escrow = new Contract(params.contractAddress, GRANT_ESCROW_ABI, signer);
-    const tx = await escrow.withdrawFunds(params.onChainGrantId);
-    const receipt = await tx.wait();
+    const encoded = escrow.interface.encodeFunctionData('withdrawFunds', [params.onChainGrantId]);
+    const gasLimit = await estimateBufferedGas(
+      rpc,
+      { from: signerAddress, to: params.contractAddress, data: encoded },
+      300_000n,
+    );
+    const feeOverrides = await getArbitrumFeeOverrides();
+    const tx = await escrow.withdrawFunds(params.onChainGrantId, {
+      gasLimit,
+      ...feeOverrides,
+    });
+    const receipt = await waitForArbitrumReceipt(tx, rpc);
     return {
-      txHash: receipt.hash as string,
-      blockNumber: Number(receipt.blockNumber),
+      txHash: receipt.hash,
+      blockNumber: receipt.blockNumber,
       signerAddress,
     };
   } catch (err: unknown) {

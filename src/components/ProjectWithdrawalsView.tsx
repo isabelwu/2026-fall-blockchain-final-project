@@ -72,12 +72,12 @@ export function ProjectWithdrawalsView({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#DDE5E1]">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#D6E3EC]">
         <div>
-          <h1 className="text-3xl font-bold text-[#0F3D2E]">
+          <h1 className="text-3xl font-bold text-[#072B47]">
             Treasury & Withdrawals
           </h1>
-          <p className="mt-2 text-sm text-[#4A6158] max-w-2xl">
+          <p className="mt-2 text-sm text-[#476278] max-w-2xl">
             {isLiveMode
               ? 'Connect your Project Admin Arbitrum Sepolia MetaMask wallet to withdraw verifier-approved USDC tranches directly from the escrow contract.'
               : 'Simulated Demo Sandbox payout screen. Switch to Live Testnet in the top bar to execute real USDC withdrawals to MetaMask.'}
@@ -89,7 +89,7 @@ export function ProjectWithdrawalsView({
             <button
               type="button"
               onClick={onSwitchWallet}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#0F3D2E] hover:bg-[#16523E] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#072B47] hover:bg-[#065F73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
               Switch Account ({truncateAddress(wallet.address)})
@@ -98,7 +98,7 @@ export function ProjectWithdrawalsView({
             <button
               type="button"
               onClick={onConnectWallet}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#C8501B] hover:bg-[#AB4215] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#07825E] hover:bg-[#056B4D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
               Connect Project Admin Wallet
@@ -108,51 +108,51 @@ export function ProjectWithdrawalsView({
       </div>
 
       {/* Forest Green Treasury Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-3 bg-[#0F3D2E] text-white rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-white/15">
+      <section className="grid grid-cols-1 sm:grid-cols-3 bg-[#072B47] text-white rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-white/15">
         <div className="p-6">
-          <div className="text-xs font-medium text-[#B8D2C6]">Available to Withdraw</div>
-          <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-[#9BE2C0]">
+          <div className="text-xs font-medium text-[#B5CFE2]">Available to Withdraw</div>
+          <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-[#5EEAD4]">
             {formatUsdc(totalAvailableToWithdraw)}
           </div>
-          <div className="mt-1 text-xs text-[#9ABBAE]">
+          <div className="mt-1 text-xs text-[#94B4CA]">
             Approved by verifier & unlocked in escrow
           </div>
         </div>
 
         <div className="p-6">
-          <div className="text-xs font-medium text-[#B8D2C6]">Total Withdrawn to Wallet</div>
+          <div className="text-xs font-medium text-[#B5CFE2]">Total Withdrawn to Wallet</div>
           <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-white">
             {formatUsdc(totalWithdrawn)}
           </div>
-          <div className="mt-1 text-xs text-[#9ABBAE]">
+          <div className="mt-1 text-xs text-[#94B4CA]">
             Settled in official Arbitrum Sepolia USDC
           </div>
         </div>
 
         <div className="p-6">
-          <div className="text-xs font-medium text-[#B8D2C6]">Locked in Future Milestones</div>
+          <div className="text-xs font-medium text-[#B5CFE2]">Locked in Future Milestones</div>
           <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-white">
             {formatUsdc(totalRemainingEscrow)}
           </div>
-          <div className="mt-1 text-xs text-[#9ABBAE]">
+          <div className="mt-1 text-xs text-[#94B4CA]">
             Unlocks upon proof submission & approval
           </div>
         </div>
       </section>
 
       {/* Payout Wallet Status Tile */}
-      <section className="bg-white border border-[#DDE5E1] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="bg-white border border-[#D6E3EC] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="text-xs font-bold text-[#0F3D2E]">
+          <div className="text-xs font-bold text-[#072B47]">
             Active Withdrawal Destination
           </div>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#4A6158]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#476278]">
             {destinationAddress ? (
               <>
-                <span className="font-mono font-semibold text-[#10231C]">
+                <span className="font-mono font-semibold text-[#0B2239]">
                   {destinationAddress}
                 </span>
-                <span className="text-[#C8D4CE]" aria-hidden="true">
+                <span className="text-[#C2D3DF]" aria-hidden="true">
                   ·
                 </span>
                 <span>
@@ -164,7 +164,7 @@ export function ProjectWithdrawalsView({
                 </span>
               </>
             ) : (
-              <span className="text-[#9A3412] font-medium">
+              <span className="text-[#B45309] font-medium">
                 No MetaMask wallet connected. Connect your Project Admin wallet to inspect and withdraw live approved tranches.
               </span>
             )}
@@ -174,7 +174,7 @@ export function ProjectWithdrawalsView({
           <button
             type="button"
             onClick={wallet.connected ? onSwitchWallet : onConnectWallet}
-            className="px-4 py-2 text-xs font-semibold text-[#0F3D2E] bg-white border border-[#C9D6D0] rounded-lg hover:bg-[#F2F7F4] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-[#072B47] bg-white border border-[#C0D3E0] rounded-lg hover:bg-[#EFF6FA] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {wallet.connected ? 'Switch MetaMask Account' : 'Connect MetaMask'}
           </button>
@@ -183,17 +183,17 @@ export function ProjectWithdrawalsView({
 
       {/* Ready to Withdraw */}
       <section className="space-y-4">
-        <h2 className="text-sm font-bold text-[#0F3D2E]">
+        <h2 className="text-sm font-bold text-[#072B47]">
           Approved Tranches Ready for Withdrawal ({withdrawableByGrant.length})
         </h2>
 
         {withdrawableByGrant.length === 0 ? (
-          <div className="bg-white border border-[#DDE5E1] rounded-xl p-10 text-center">
-            <CheckCircle2 className="w-7 h-7 text-[#5A7066] mx-auto mb-2.5" aria-hidden="true" />
-            <h3 className="text-lg font-bold text-[#0F3D2E]">
+          <div className="bg-white border border-[#D6E3EC] rounded-xl p-10 text-center">
+            <CheckCircle2 className="w-7 h-7 text-[#567188] mx-auto mb-2.5" aria-hidden="true" />
+            <h3 className="text-lg font-bold text-[#072B47]">
               No pending withdrawals
             </h3>
-            <p className="mt-1.5 text-sm text-[#4A6158] max-w-md mx-auto">
+            <p className="mt-1.5 text-sm text-[#476278] max-w-md mx-auto">
               {isLiveMode && !wallet.connected
                 ? 'Connect your Project Admin MetaMask wallet to check for unlocked on-chain USDC tranches.'
                 : 'Once a verifier approves your submitted milestone proof, the unlocked USDC tranche will appear here for immediate withdrawal.'}
@@ -211,17 +211,17 @@ export function ProjectWithdrawalsView({
               return (
                 <article
                   key={grant.id}
-                  className="bg-white border border-[#DDE5E1] rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+                  className="bg-white border border-[#D6E3EC] rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
                 >
                   <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#4A6158]">
-                      <span className="font-mono font-semibold text-[#0F3D2E]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#476278]">
+                      <span className="font-mono font-semibold text-[#072B47]">
                         Grant #{grant.onChainGrantId}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{grant.region}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="text-[#16523E] font-semibold">
+                      <span className="text-[#065F73] font-semibold">
                         {claimableMilestones.length}{' '}
                         {claimableMilestones.length === 1
                           ? 'tranche unlocked'
@@ -229,28 +229,28 @@ export function ProjectWithdrawalsView({
                       </span>
                       <span aria-hidden="true">·</span>
                       {grant.isPlaceholder ? (
-                        <span className="font-semibold text-[#9A3412]">
+                        <span className="font-semibold text-[#B45309]">
                           Placeholder Demo · Not on Arbitrum Sepolia
                         </span>
                       ) : (
-                        <span className="font-semibold text-[#16523E]">
+                        <span className="font-semibold text-[#065F73]">
                           Live Arbitrum Sepolia
                         </span>
                       )}
                     </div>
 
-                    <h3 className="text-xl font-bold text-[#0F3D2E]">
+                    <h3 className="text-xl font-bold text-[#072B47]">
                       {grant.title}
                     </h3>
 
-                    <ul className="space-y-1 text-xs text-[#4A6158] pt-1">
+                    <ul className="space-y-1 text-xs text-[#476278] pt-1">
                       {claimableMilestones.map((m) => (
                         <li key={m.id} className="flex items-center gap-2">
-                          <span className="font-mono text-[#5A7066]">
+                          <span className="font-mono text-[#567188]">
                             Milestone {m.index + 1}:
                           </span>
-                          <span className="text-[#10231C] font-medium">{m.title}</span>
-                          <span className="font-mono tabular-nums text-[#0F3D2E] font-semibold">
+                          <span className="text-[#0B2239] font-medium">{m.title}</span>
+                          <span className="font-mono tabular-nums text-[#072B47] font-semibold">
                             ({formatUsdc(m.amountUsdc)})
                           </span>
                         </li>
@@ -259,15 +259,15 @@ export function ProjectWithdrawalsView({
                   </div>
 
                   <div className="lg:text-right shrink-0 space-y-2">
-                    <div className="text-xs text-[#4A6158]">Withdrawable Balance</div>
-                    <div className="text-2xl font-bold font-mono tabular-nums text-[#0F3D2E]">
+                    <div className="text-xs text-[#476278]">Withdrawable Balance</div>
+                    <div className="text-2xl font-bold font-mono tabular-nums text-[#072B47]">
                       {formatUsdc(claimableAmount)}
                     </div>
                     {wrongWallet ? (
                       <button
                         type="button"
                         onClick={onSwitchWallet}
-                        className="w-full lg:w-auto px-5 py-2.5 text-xs font-semibold text-[#0F3D2E] bg-[#F2F7F4] border border-[#C9D6D0] hover:bg-[#E5EFEA] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="w-full lg:w-auto px-5 py-2.5 text-xs font-semibold text-[#072B47] bg-[#EFF6FA] border border-[#C0D3E0] hover:bg-[#DCEBF3] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         Switch to {truncateAddress(grant.nonprofitAddress)}
                       </button>
@@ -278,7 +278,7 @@ export function ProjectWithdrawalsView({
                           destinationAddress && onWithdrawGrantFunds(grant, destinationAddress)
                         }
                         disabled={isBusy || !destinationAddress}
-                        className="w-full lg:w-auto px-5 py-2.5 text-xs font-semibold text-white bg-[#C8501B] hover:bg-[#AB4215] rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                        className="w-full lg:w-auto px-5 py-2.5 text-xs font-semibold text-white bg-[#07825E] hover:bg-[#056B4D] rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         {isBusy
                           ? 'Withdrawing USDC...'
@@ -294,25 +294,25 @@ export function ProjectWithdrawalsView({
       </section>
 
       {/* Withdrawal History Table */}
-      <section className="bg-white border border-[#DDE5E1] rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#E6ECE9] flex items-center justify-between bg-[#F9FBFA]">
-          <h2 className="text-base font-bold text-[#0F3D2E]">
+      <section className="bg-white border border-[#D6E3EC] rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E3EDF4] flex items-center justify-between bg-[#F8FBFC]">
+          <h2 className="text-base font-bold text-[#072B47]">
             Completed Withdrawals
           </h2>
-          <span className="text-xs font-mono tabular-nums text-[#4A6158]">
+          <span className="text-xs font-mono tabular-nums text-[#476278]">
             {withdrawnMilestones.length} settled
           </span>
         </div>
 
         {withdrawnMilestones.length === 0 ? (
-          <div className="p-8 text-center text-xs text-[#4A6158]">
+          <div className="p-8 text-center text-xs text-[#476278]">
             No completed withdrawals recorded yet.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E6ECE9] text-xs font-semibold text-[#4A6158] bg-[#F5F7F6]">
+                <tr className="border-b border-[#E3EDF4] text-xs font-semibold text-[#476278] bg-[#F4F8FA]">
                   <th className="py-2.5 px-5 font-semibold">Withdrawn At</th>
                   <th className="py-2.5 px-4 font-semibold">Grant & Milestone</th>
                   <th className="py-2.5 px-4 font-semibold">Destination Wallet</th>
@@ -320,31 +320,31 @@ export function ProjectWithdrawalsView({
                   <th className="py-2.5 px-5 font-semibold text-right">Verification</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E6ECE9] text-xs">
+              <tbody className="divide-y divide-[#E3EDF4] text-xs">
                 {withdrawnMilestones.map(({ grant, milestone }) => (
-                  <tr key={milestone.id} className="hover:bg-[#F7FAF8] transition-colors">
-                    <td className="py-3 px-5 whitespace-nowrap text-[#4A6158] tabular-nums">
+                  <tr key={milestone.id} className="hover:bg-[#F3F8FB] transition-colors">
+                    <td className="py-3 px-5 whitespace-nowrap text-[#476278] tabular-nums">
                       {milestone.withdrawnAt ? formatDateTime(milestone.withdrawnAt) : '—'}
                     </td>
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-[#10231C]">{milestone.title}</div>
-                      <div className="text-[#4A6158] mt-0.5">
+                      <div className="font-semibold text-[#0B2239]">{milestone.title}</div>
+                      <div className="text-[#476278] mt-0.5">
                         Grant #{grant.onChainGrantId} · {grant.title}
                       </div>
                     </td>
-                    <td className="py-3 px-4 font-mono text-[#4A6158] whitespace-nowrap">
+                    <td className="py-3 px-4 font-mono text-[#476278] whitespace-nowrap">
                       {truncateAddress(
                         milestone.withdrawnToAddress ?? grant.nonprofitAddress,
                         6,
                         4,
                       )}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#0F3D2E] whitespace-nowrap">
+                    <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#072B47] whitespace-nowrap">
                       {formatUsdc(milestone.amountUsdc)}
                     </td>
                     <td className="py-3 px-5 text-right whitespace-nowrap">
                       {milestone.withdrawIsPlaceholder || grant.isPlaceholder ? (
-                        <span className="text-[#9A3412] font-medium">
+                        <span className="text-[#B45309] font-medium">
                           Placeholder (simulated)
                         </span>
                       ) : milestone.withdrawTxHash ? (
@@ -352,13 +352,13 @@ export function ProjectWithdrawalsView({
                           href={arbiscanTxUrl(milestone.withdrawTxHash)}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 font-mono font-semibold text-[#0F3D2E] hover:text-[#C8501B] underline underline-offset-2"
+                          className="inline-flex items-center gap-1 font-mono font-semibold text-[#072B47] hover:text-[#07825E] underline underline-offset-2"
                         >
                           Arbiscan {truncateAddress(milestone.withdrawTxHash, 6, 4)}
                           <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
                         </a>
                       ) : (
-                        <span className="text-[#16523E] font-medium">Settled on-chain</span>
+                        <span className="text-[#065F73] font-medium">Settled on-chain</span>
                       )}
                     </td>
                   </tr>
